@@ -56,7 +56,7 @@ socket.onmessage = event => {
   const message = JSON.parse(event.data);
   if (message.id) {
     const promise = pending.get(message.id); pending.delete(message.id);
-    if (message.error) promise?.reject(new Error("Browser protocol request failed.")); else promise?.resolve(message.result);
+    if (message.error) promise?.reject(new Error("Browser protocol request failed: " + message.error.message)); else promise?.resolve(message.result);
   } else handlers.get(message.method)?.(message.params);
 };
 function send(method, params = {}) {
@@ -113,7 +113,13 @@ handlers.set("Fetch.requestPaused", async event => {
     }
     await send("Fetch.fulfillRequest", { requestId: event.requestId, responseCode: status,
       responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(body === undefined ? "" : JSON.stringify(body)).toString("base64") });
-  } catch (error) { fixtureFailure = error; await send("Fetch.failRequest", { requestId: event.requestId, errorReason: "Failed" }); }
+  } catch (error) {
+    if (error.message.includes("Invalid InterceptionId")) return;
+    fixtureFailure = error;
+    await send("Fetch.failRequest", { requestId: event.requestId, errorReason: "Failed" }).catch(failure => {
+      if (!failure.message.includes("Invalid InterceptionId")) throw failure;
+    });
+  }
 });
 try {
   await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable");

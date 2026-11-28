@@ -34,7 +34,8 @@ try {
   await db.courseSection.create({ data: { sectionId, courseId, semesterId, sectionCode: '001' } });
   const generationId = randomUUID(), releasedAt = new Date('2026-10-10T12:00:00Z');
   for (let i = 0; i < observations.length; i++) {
-    await db.evaluationSignup.create({ data: { signupId: signups[i], cycleId, professorId: professors[i], sectionId } });
+    await pool.query('INSERT INTO evaluation_signup (signup_id, cycle_id, professor_id, section_id) VALUES ($1, $2, $3, $4)',
+      [signups[i], cycleId, professors[i], sectionId]);
     await pool.query(`INSERT INTO observation(observation_id, signup_id, cycle_id, recommendation_generation_id, recommendations_released_at, observer_id, scheduled_at, status, completed_at)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [observations[i], signups[i], cycleId, [0, 1, 5].includes(i) ? generationId : null,
       [0, 3, 5].includes(i) ? releasedAt : null, [0, 5].includes(i) ? professors[1] : null,
@@ -48,9 +49,13 @@ try {
       invitedAt: new Date('2026-10-11T12:00:00Z'), expiresAt: new Date('2026-10-13T12:00:00Z'), respondedAt: i === 1 ? null : new Date('2026-10-12T12:00:00Z') } });
   }
   await db.lateAcceptanceApproval.create({ data: { attemptId: candidates[1], reason: 'Retain this pending request' } });
-  const template = await db.observationTemplate.create({ data: { templateName: 'Legacy form' } });
-  for (const i of [0, 5]) await db.signedAssessment.create({ data: { observationId: observations[i], templateId: template.templateId,
-    responses: { answers: {}, comments: 'Preserve exactly' }, observerSignedAt: releasedAt, observeeSignedAt: i === 5 ? releasedAt : null, isLocked: i === 5 } });
+  const templateId = randomUUID();
+  await pool.query('INSERT INTO observation_template (template_id, template_name) VALUES ($1, $2)', [templateId, 'Legacy form']);
+  for (const i of [0, 5]) {
+    await pool.query(`INSERT INTO signed_assessment (assessment_id, observation_id, template_id, responses, observer_signed_at, observee_signed_at, is_locked)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [randomUUID(), observations[i], templateId, { answers: {}, comments: 'Preserve exactly' }, releasedAt, i === 5 ? releasedAt : null, i === 5]);
+  }
   const snapshot = async () => {
     const rows = await pool.query(`SELECT jsonb_build_object(
       'observations',(SELECT jsonb_agg(to_jsonb(o) - 'current_draft_list_id' - 'current_released_list_id' - 'observer_selected_at' - 'observer_selected_by_id' ORDER BY observation_id) FROM observation o),
@@ -62,8 +67,8 @@ try {
   };
   const before = await snapshot();
   await pool.query(await sql(migrationName));
-  for (const name of migrations.filter(name => name > migrationName)) await pool.query(await sql(name));
   assert.deepEqual(await snapshot(), before);
+  for (const name of migrations.filter(name => name > migrationName)) await pool.query(await sql(name));
   assert.equal(await db.observationAssignmentHistory.count(), 0);
   assert.equal(await db.recommendationOperation.count(), 0);
   assert.ok((await db.invitationAttempt.findMany()).every(attempt => attempt.acceptedOptionId === null && attempt.cancelledAt === null));

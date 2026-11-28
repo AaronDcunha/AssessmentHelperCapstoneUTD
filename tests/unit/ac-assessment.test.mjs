@@ -109,8 +109,8 @@ test("tracking details preserve progress order and distinguish scheduled from pr
   const meeting = { id: "scheduled", sectionId: "section", date: "2026-06-30", startsAt: "2026-07-01T01:00:00Z",
     endsAt: "2026-07-01T02:00:00Z", timeZone: "America/Chicago", location: "Room 101" };
   const detail = { observation: { id: "observation", scheduledMeeting: meeting },
-    progress: [{ key: "first", label: "Signed up", state: "complete", completedAt: "2026-06-01T12:00:00Z" },
-      { key: "second", label: "Observation underway", state: "in-progress", completedAt: null }],
+    progress: [{ key: "first", label: "Signed up", state: "completed", completedAt: "2026-06-01T12:00:00Z" },
+      { key: "second", label: "Observation underway", state: "pending", completedAt: null }],
     proposedMeetings: [{ ...meeting, id: "proposed", available: false, reason: "Room unavailable" }] };
   const html = renderToStaticMarkup(createElement(ObservationTrackingDetails, { detail }));
   const localTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: meeting.timeZone }).format(new Date(meeting.startsAt));
@@ -121,8 +121,8 @@ test("tracking details preserve progress order and distinguish scheduled from pr
   assert(html.includes("Proposed meeting options"));
   assert(html.includes("not a confirmed observation appointment"));
   assert(html.indexOf("Signed up") < html.indexOf("Observation underway"));
-  assert(html.includes("in-progress"));
-  assert(html.includes("Completion date not recorded"));
+  assert.match(html, /aria-current="step"[^>]*>[\s\S]*Observation underway[\s\S]*Next step/);
+  assert.match(html, /<time dateTime="2026-06-01T12:00:00Z"/i);
   assert(html.includes("Unavailable"));
   assert(html.includes("Room unavailable"));
   assert.doesNotMatch(html, /<form|<button|<input|<textarea/);

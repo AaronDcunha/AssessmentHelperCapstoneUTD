@@ -55,7 +55,9 @@ for (const [username,role,permission] of (demoMode ? [
     assert(html.includes('data-navigation-section="faculty"'));
     assert.equal(html.includes('data-navigation-section="admin"'),role==='Admin');
     assert(html.includes(me.name));
-    if(role==='Admin'){assert(html.includes('href="/test"'));assert(html.includes('href="/auth-test"'));}
+    assert(!html.includes('href="/test"'));
+    assert(!html.includes('href="/auth-test"'));
+    if(role==='Admin'&&!demoMode)assert(html.includes('href="/admin/users"'));
   }
   for(const path of ['/test','/auth-test']) {
     const page = await request(path); assert.equal(page.status,role==='Admin'?200:307);

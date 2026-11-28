@@ -1,6 +1,6 @@
 // Local development server only; sessions belong to this test and are discarded.
 import assert from "node:assert/strict";
-const base = process.env.TEST_BASE_URL ?? "http://127.0.0.1:3000";
+const base = process.env.TEST_BASE_URL ?? "http://localhost:3000";
 assert.ok(
   ["127.0.0.1", "localhost", "[::1]"].includes(new URL(base).hostname),
   "Only run against a local server",

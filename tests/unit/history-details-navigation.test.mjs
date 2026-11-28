@@ -89,6 +89,7 @@ test('shared details hide current workflow actions while loading or denied, and 
   if(name==='react')return {useCallback:fn=>fn,useEffect:()=>{},useState:initial=>[typeof initial==='function'?initial():initial,()=>{}]};
   if(name.endsWith('use-api-resource'))return {useApiResource:()=>state};
   if(name==='@/lib/ac-api')return {acApi:{},userDisplayName:()=>''};
+  if(name==='@/components/ac/observation-tracking-details')return {ObservationTrackingDetails:'TrackingDetails',observationStatusLabel:status=>status};
   return new Proxy({},{get:(_,key)=>String(key)});
  });
  const render=()=>exports.ObservationDetails({observationId:id,canReadAssessment:false,children:'CURRENT_ACTIONS'});

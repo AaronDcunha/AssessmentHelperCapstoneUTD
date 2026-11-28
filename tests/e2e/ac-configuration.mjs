@@ -58,7 +58,7 @@ async function shot(name) { const image = await send('Page.captureScreenshot', {
 
 const uuid = number => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 const semesters = [1, 2, 3].map(number => ({ id: uuid(number), name: ['Fall 2026', 'Spring 2027', 'Summer 2027'][number - 1], startsOn: null, endsOn: null, timeZone: 'America/Chicago', revision: 0 }));
-let cycles = [1, 2].map(number => ({ id: uuid(number + 10), semester: structuredClone(semesters[number - 1]), signupDeadline: '2026-10-31T23:59:22.123Z', observationDeadline: '2026-11-30T23:59:00Z', feedbackDeadline: '2027-01-10T23:59:00Z', revision: 0, status: 'signup', allowedActions: ['update', 'updateSettings'] }));
+let cycles = [1, 2].map(number => ({ id: uuid(number + 10), semester: structuredClone(semesters[number - 1]), signupDeadline: '2026-10-31T23:59:22.123Z', observationDeadline: '2026-11-30T23:59:00Z', feedbackDeadline: '2026-12-15T23:59:00Z', revision: 0, status: 'signup', allowedActions: ['update', 'updateSettings'] }));
 const custom = { id: uuid(30), title: 'Fixture custom draft', status: 'draft', publishedAt: null, revision: 4, criteria: [
   { id: uuid(31), key: 'rating-first', prompt: 'Custom rating first', type: 'rating', required: true, order: 0, weight: 2.5, options: [{ value: 0, label: 'Not demonstrated' }, { value: 10, label: 'Demonstrated' }] },
   { id: uuid(32), key: 'rating-second', prompt: 'Custom rating second', type: 'rating', required: false, order: 1, weight: 1, options: [{ value: -1, label: 'Below' }, { value: 1, label: 'Above' }] },
@@ -75,8 +75,9 @@ handlers.set('Fetch.requestPaused', async event => {
     let body, status = 200;
     if (path.startsWith('/api/auth/') || path === '/api/me') { await send('Fetch.continueRequest', { requestId: event.requestId }); return; }
     if (method !== 'GET') writes.push({ path, method, input: JSON.parse(event.request.postData ?? '{}') });
-    if (mode === 'network') { mode = ''; await send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'InternetDisconnected' }); return; }
-    if (mode.startsWith('error')) { status = Number(mode.slice(5)); mode = ''; body = { error: { code: 'FIXTURE_ERROR', message: status === 409 ? 'Another editor saved a newer revision.' : 'Fixture request rejected.' } }; }
+    if (mode === 'network' && method !== 'GET') { mode = ''; await send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'InternetDisconnected' }); return; }
+    if (mode === 'cycles-unavailable' && method === 'GET' && path === '/api/evaluation-cycles') { status = 500; body = { error: { code: 'FIXTURE_ERROR', message: 'Cycle list unavailable.' } }; }
+    else if (mode.startsWith('error') && method !== 'GET') { status = Number(mode.slice(5)); mode = ''; body = { error: { code: 'FIXTURE_ERROR', message: status === 409 ? 'Another editor saved a newer revision.' : 'Fixture request rejected.' } }; }
     else if (method === 'GET') {
       if (path === '/api/evaluation-cycles') body = list(cycles);
       else if (path === '/api/semesters') body = list(semesters);
@@ -99,6 +100,7 @@ handlers.set('Fetch.requestPaused', async event => {
         assert.equal(input.expectedCycleRevision, cycle.revision); assert.equal(input.expectedSemesterRevision, cycle.semester.revision);
         assert(input.deadlines.signupDeadline.endsWith('Z'));
         Object.assign(cycle, input.deadlines, { revision: cycle.revision + 1 }); Object.assign(cycle.semester, input.semester, { revision: cycle.semester.revision + 1 });
+        Object.assign(semesters.find(semester => semester.id === cycle.semester.id), cycle.semester);
         body = { semester: cycle.semester, cycle };
         if (mode === 'slow-settings') { mode = ''; await pause(400); }
       }
@@ -118,7 +120,13 @@ handlers.set('Fetch.requestPaused', async event => {
     } else throw new Error('Unexpected mutation blocked: ' + path);
     if (!body) { status = 404; body = { error: { code: 'NOT_FOUND', message: 'Fixture record not found.' } }; }
     await send('Fetch.fulfillRequest', { requestId: event.requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Cache-Control', value: 'no-store' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
-  } catch (error) { fixtureFailure = error; await send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }); }
+  } catch (error) {
+    if (error.message.includes('Invalid InterceptionId')) return;
+    fixtureFailure = error;
+    await send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }).catch(failure => {
+      if (!failure.message.includes('Invalid InterceptionId')) throw failure;
+    });
+  }
 });
 
 try {
@@ -141,9 +149,9 @@ try {
   await value('[name="signupDeadline"]', '2027-01-02T13:00'); await click('Save Changes'); await wait(`location.pathname==='/ac/cycles'`);
   assert.equal(writes.at(-1).input.expectedRevision, 0); assert.equal('semesterId' in writes.at(-1).input, false);
 
-  await navigate('/ac/semester'); await wait(`document.querySelector('[name="cycleId"]')?.options.length===4`);
-  assert.equal(await evaluate(`!!document.querySelector('[name="startsOn"]')`), false, 'Multiple cycles require explicit selection');
-  await value('[name="cycleId"]', uuid(11)); await textIncludes('Semester boundaries have not been configured');
+  const semesterSelect = 'main select';
+  await navigate('/ac/semester'); await wait(`document.querySelector('main select')?.options.length===4`);
+  await value(semesterSelect, uuid(1)); await wait(`!!document.querySelector('[name="startsOn"]')`);
   await value('[name="startsOn"]', '2026-08-20'); await value('[name="endsOn"]', '2026-12-20');
   await click('Save Settings'); await textIncludes('Settings saved.');
   assert.equal(writes.at(-1).input.deadlines.signupDeadline, '2026-10-31T23:59:22.123Z');
@@ -153,11 +161,11 @@ try {
   mode = 'error409'; await value('[name="startsOn"]', '2026-08-23'); await click('Save Settings'); await textIncludes('newer revision');
   assert.equal(await evaluate(`document.querySelector('[name="startsOn"]').value`), '2026-08-23');
   await click('Reload latest settings'); await wait(`document.querySelector('[name="startsOn"]').value==='2026-08-21'`);
-  // A completed save for the old selection must not select that cycle again.
+  // The semester selection stays on the current record while a save is in flight.
   mode = 'slow-settings'; await value('[name="startsOn"]', '2026-08-24'); await click('Save Settings');
-  await value('[name="cycleId"]', uuid(12)); await textIncludes('Semester boundaries have not been configured'); await pause(500);
-  assert.equal(await evaluate(`document.querySelector('[name="cycleId"]').value`), uuid(12));
-  await value('[name="cycleId"]', uuid(11)); await wait(`document.querySelector('[name="startsOn"]')?.value==='2026-08-24'`);
+  await value(semesterSelect, uuid(2)); await textIncludes('Settings saved.');
+  assert.equal(await evaluate(`document.querySelector('main select').value`), uuid(1));
+  await wait(`document.querySelector('[name="startsOn"]')?.value==='2026-08-24'`);
   await shot('semester-desktop');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.equal(await evaluate(`document.documentElement.scrollWidth<=innerWidth`), true); await shot('semester-mobile');
@@ -209,7 +217,8 @@ try {
     assert.equal(await evaluate(`[...document.querySelectorAll('main input')].some(e=>e.value===${JSON.stringify('Preserve edits ' + status)})`), true);
   }
   mode = 'network'; await click('Save template'); await textIncludes('Check your connection');
-  mode = 'error500'; await navigate('/ac/cycles'); await textIncludes('server could not'); await click('Retry cycles'); await textIncludes('Summer 2027');
+  mode = 'cycles-unavailable'; await navigate('/ac/cycles'); await textIncludes('server could not');
+  mode = ''; await click('Retry cycles'); await textIncludes('Summer 2027');
   if (fixtureFailure) throw fixtureFailure;
   console.log('Passed AC configuration browser fixtures: cycle list/create/edit, duplicate-submit protection, settings revisions/cancel/conflict, custom scales/IDs/order, all sections, unsaved preview/return, draft/create/update/publish, errors/retry, desktop/mobile. All configuration writes were intercepted.');
 } finally { await send('Fetch.disable').catch(() => {}); socket.close(); await fetch(`${debug}/json/close/${target.id}`).catch(() => {}); }

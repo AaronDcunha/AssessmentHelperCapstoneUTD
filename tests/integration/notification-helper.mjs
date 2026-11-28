@@ -27,17 +27,20 @@ try{
  const names=['Faculty','AC One','AC Two','Admin','Inactive AC','Combined custom','Read only'];
  await db.appUser.createMany({data:[faculty,ac1,ac2,administrator,inactive,custom,readOnly].map((userId,i)=>({userId,fullName:names[i],email:`helper-${i}@example.invalid`,isActive:userId!==inactive}))});
  const role={};for(const name of ['Faculty','AC','Admin','Reader','Sender'])role[name]=await db.role.create({data:{roleName:name}});
- for(const name of ['observations.read','notifications.send']){
+ const testGrants=['observations.read','notifications.send'];
+ for(const [index,name] of testGrants.entries()){
   const permission=await db.permission.upsert({where:{permissionName:name},create:{permissionName:name},update:{}});
-  await db.rolePermission.create({data:{roleId:role[name==='observations.read'?'Reader':'Sender'].roleId,permissionId:permission.permissionId}});
+  await db.rolePermission.create({data:{roleId:role[index===0?'Reader':'Sender'].roleId,permissionId:permission.permissionId}});
  }
  await db.userRole.createMany({data:[[faculty,'Faculty'],[ac1,'AC'],[ac2,'AC'],[ac2,'Admin'],[administrator,'Admin'],[inactive,'AC'],[custom,'Reader'],[custom,'Sender'],[readOnly,'Reader']].map(([userId,name])=>({userId,roleId:role[name].roleId}))});
  const direct=await notify({recipients:{userId:faculty}});assert.deepEqual(direct.recipientIds,[faculty]);assert.equal(await queueCount('specific'),0,'Email is opt-in');
  assert.deepEqual((await notify({recipients:{userId:faculty}})).notificationIds,direct.notificationIds,'Retry keeps one notification');
  const allAC=await notify({eventKey:'all-ac',recipients:{role:'AC'},email:true});assert.deepEqual(allAC.recipientIds.sort(),[ac1,ac2,administrator].sort());assert.equal(await queueCount('all-ac'),3);
  const union=await notify({eventKey:'union',recipients:[{role:'AC'},{userIds:[ac1,inactive,missing,faculty,faculty]}]});assert.equal(union.recipientCount,4);assert.deepEqual(union.skippedUserIds.sort(),[inactive,missing].sort());assert.equal(await queueCount('union'),0);
- const permissionAudience=await notify({eventKey:'custom',recipients:{permissions:['observations.read','notifications.send']},email:true});assert.deepEqual(permissionAudience.recipientIds,[custom],'Permissions from separately assigned roles combine');assert.equal(await queueCount('custom'),1);
- const combined=await notify({eventKey:'ac-plus-custom',recipients:[{role:'AC'},{permissions:['observations.read','notifications.send']}]});assert.deepEqual(combined.recipientIds.sort(),[ac1,ac2,administrator,custom].sort());
+ const permissionAudience=await notify({eventKey:'custom',recipients:{permissions:testGrants},email:true});
+ assert.deepEqual(permissionAudience.recipientIds.sort(),[custom,ac2,administrator].sort(),'Custom roles combine grants and Admin has the full permission catalog');
+ assert.equal(await queueCount('custom'),3);
+ const combined=await notify({eventKey:'ac-plus-custom',recipients:[{role:'AC'},{permissions:testGrants}]});assert.deepEqual(combined.recipientIds.sort(),[ac1,ac2,administrator,custom].sort());
  const inherited=await notify({eventKey:'all-faculty',recipients:{role:'Faculty'}});assert.deepEqual(inherited.recipientIds.sort(),[faculty,ac1,ac2,administrator].sort());
  const onlyEmail=await notify({eventKey:'email-only',recipients:{userId:faculty},inApp:false,email:true});const hidden=await db.notification.findUniqueOrThrow({where:{notificationId:onlyEmail.notificationIds[0]}});assert.equal(hidden.inAppEnabled,false);assert.equal(hidden.emailRequested,true);assert.equal(await queueCount('email-only'),1);
  await notify({eventKey:'specific',recipients:{userId:faculty},email:true,message:'Changed on retry'});assert.equal(await queueCount('specific'),0,'Retry cannot change the original channel/content decision');assert.equal((await db.notification.findUniqueOrThrow({where:{notificationId:direct.notificationIds[0]}})).message,base.message);

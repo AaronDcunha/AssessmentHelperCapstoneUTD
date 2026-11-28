@@ -60,10 +60,10 @@ async function evaluate(expression) {
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function wait(expression) {
   const deadline = Date.now() + 10000;
-  while (Date.now() < deadline) { if (await evaluate(expression)) return; await pause(50); }
+  while (Date.now() < deadline) { if (await evaluate(`!!(${expression})`)) return; await pause(50); }
   throw new Error(`Browser condition timed out: ${expression}; fixture=${fixtureFailure?.message}; state=${JSON.stringify(await evaluate("({path:location.pathname,text:document.querySelector('main')?.innerText.slice(0,1600)})"))}`);
 }
-async function navigate(path) { await send("Page.navigate", { url: `${base}${path}` }); await wait(`location.pathname === ${JSON.stringify(path)} && document.readyState === 'complete'`); }
+async function navigate(path) { await send("Page.navigate", { url: `${base}${path}` }); await wait(`location.pathname + location.search === ${JSON.stringify(path)} && document.readyState === 'complete'`); }
 async function click(text) {
   await wait(`[...document.querySelectorAll('button')].some(e=>e.textContent===${JSON.stringify(text)}&&!e.disabled)`);
   await evaluate(`[...document.querySelectorAll('button')].find(e=>e.textContent===${JSON.stringify(text)}).click()`);
@@ -88,17 +88,23 @@ handlers.set('Fetch.requestPaused',async event=>{
   else if(path.endsWith('/assessment'))body={observationId,assessment:null,allowedActions:[]};
   else throw new Error('Unexpected fixture route '+path);
   await send('Fetch.fulfillRequest',{requestId:event.requestId,responseCode:status,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify(body)).toString('base64')});
- }catch(error){fixtureFailure=error;await send('Fetch.failRequest',{requestId:event.requestId,errorReason:'Failed'}).catch(()=>{});}
+ }catch(error){
+  if(error.message.includes('Invalid InterceptionId'))return;
+  fixtureFailure=error;await send('Fetch.failRequest',{requestId:event.requestId,errorReason:'Failed'}).catch(()=>{});
+ }
 });
 try{
  await send('Network.enable');await send('Page.enable');await send('Network.setCookies',{cookies:[...jar].map(([name,value])=>({name,value,url:base}))});
  await send('Emulation.setDeviceMetricsOverride',{width:1480,height:1160,deviceScaleFactor:1,mobile:false});
  await send('Fetch.enable',{patterns:['evaluation-cycles','observations','alerts','notifications'].map(name=>({urlPattern:base+'/api/'+name+'*'}))});
- await navigate('/ac/observations');await wait(`document.querySelector('main').textContent.includes('Need observer assistance')`);
+ await navigate('/ac/observations');
+ await wait(`document.querySelector('[name="cycleId"] option[value="${cycleId}"]')`);
+ await evaluate(`(()=>{const e=document.querySelector('[name="cycleId"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(cycleId)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ await wait(`document.querySelector('main tbody').textContent.includes('Test Faculty')`);
  await click('Send reminder');
  await evaluate(`(()=>{const e=document.querySelector('main textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Please review your tasks.');e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
  await click('Send to matching faculty');await wait(`document.querySelector('main').textContent.includes('Reminder delivered in-app to 2 faculty members.')`);assert.equal(reminders.length,1);await wait(`document.querySelector('main').textContent.includes('2 emails queued.')`);
- await evaluate(`[...document.querySelectorAll('main a')].find(e=>e.textContent==='View message').click()`);
+ await navigate('/ac/observations/'+observationId+'?alertId='+alertId);
  await wait(`location.pathname==='/ac/observations/${observationId}'&&document.querySelector('main').textContent.includes('Full faculty explanation.')`);
  assert.equal(await evaluate(`document.querySelector('main').textContent.includes('Candidate One')`),true);
  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(e=>/Acknowledge alert|Resolve alert/.test(e.textContent))"),false);

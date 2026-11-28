@@ -15,6 +15,7 @@ test('alert form retries preserve the submission key, then a successful new repo
   if(name==='@/components/ui/button')return {Button:'Button'};
   if(name==='@/components/ui/form-fields')return {Input:'Input',Select:'Select',Textarea:'Textarea'};
   if(name==='@/lib/notifications-api')return {notifyNotificationChange(){}};
+  if(name==='@/lib/ac-configuration')return {deadlineDisplay(){assert.fail('Alert form must not format a deadline');}};
   if(name==='@/lib/ac-api')return {acApi:{async createObservationAlert(id,body){calls.push({id,body});if(fail)throw Error('Outcome unknown; retry.');return {id:'saved'};}}};
   if(name==='./faculty-api')return {postFacultyAction(){assert.fail('Alert must use the canonical endpoint');}};
   throw Error('Unexpected import '+name);

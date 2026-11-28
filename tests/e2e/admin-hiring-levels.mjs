@@ -72,7 +72,7 @@ async function navigate() {
   await wait(`location.pathname === '/admin/hiring-levels' && document.readyState === 'complete'`);
 }
 async function click(label) {
-  assert.ok(await evaluate(`(() => { const e = [...document.querySelectorAll('[aria-label]')].find(e => e.getAttribute('aria-label') === ${JSON.stringify(label)}); if (!e || e.disabled) return false; e.click(); return true; })()`), "Expected an enabled labelled control.");
+  assert.ok(await evaluate(`(() => { const e = [...document.querySelectorAll('[aria-label]')].find(e => e.getAttribute('aria-label') === ${JSON.stringify(label)}); if (!e || e.disabled) return false; e.focus(); e.click(); return true; })()`), "Expected an enabled labelled control.");
 }
 async function button(text) {
   assert.ok(await evaluate(`(() => {const e=[...document.querySelectorAll('button')].find(e=>e.textContent===${JSON.stringify(text)});if(!e||e.disabled)return false;e.click();return true;})()`));

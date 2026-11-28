@@ -52,7 +52,8 @@ async function textIncludes(text) { await wait(`document.querySelector('main')?.
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const semesters = [1, 2, 3].map(n => ({ id: uuid(n), name: ['Fall 2026', 'Spring 2027', 'Summer 2027'][n - 1], startsOn: null, endsOn: null, timeZone: 'America/Chicago', revision: 0 }));
 let cycles = [{ id: uuid(11), semester: semesters[0] }];
-let scenario = 'loading', failure, pendingSemester, pendingCycles;
+let scenario = 'normal', failure, holdSemesters = true, holdCycles = true;
+const pendingSemesters = [], pendingCycles = [];
 const reads = [], writes = [];
 const page = (items, nextCursor = null) => ({ items, pageInfo: { nextCursor, hasMore: !!nextCursor } });
 async function fulfill(event, body, status = 200) {
@@ -65,13 +66,13 @@ handlers.set('Fetch.requestPaused', async event => {
     if (method === 'GET') {
       reads.push(url.pathname + url.search);
       if (url.pathname === '/api/semesters') {
-        if (scenario === 'loading') { pendingSemester = event; return; }
+        if (holdSemesters) { pendingSemesters.push(event); return; }
         if (scenario === 'semester-error') { await fulfill(event, { error: { code: 'FIXTURE', message: 'Unavailable' } }, 500); return; }
         if (scenario === 'empty') { await fulfill(event, page([])); return; }
         await fulfill(event, url.searchParams.has('cursor') ? page(semesters.slice(1)) : page(semesters.slice(0, 1), uuid(1))); return;
       }
       if (url.pathname === '/api/evaluation-cycles') {
-        if (scenario === 'loading') { pendingCycles = event; return; }
+        if (holdCycles) { pendingCycles.push(event); return; }
         if (scenario === 'cycle-error') { await fulfill(event, { error: { code: 'FIXTURE', message: 'Unavailable' } }, 500); return; }
         await fulfill(event, url.searchParams.has('cursor') ? page(cycles.slice(1)) : page(cycles.slice(0, 1), cycles.length > 1 ? cycles[0].id : null)); return;
       }
@@ -92,7 +93,11 @@ handlers.set('Fetch.requestPaused', async event => {
     } else {
       await fulfill(event, { error: { code: 'FIXTURE', message: 'Controlled creation failure.' } }, 422);
     }
-  } catch (error) { failure = error; await send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }).catch(() => {}); }
+  } catch (error) {
+    if (error.message.includes('Invalid InterceptionId')) return;
+    failure = error;
+    await send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }).catch(() => {});
+  }
 });
 
 const select = '[name="semesterId"]';
@@ -108,16 +113,23 @@ try {
   await send('Fetch.enable', { patterns: [{ urlPattern: `${base}/api/*` }] });
   await navigate('/ac/cycles/new'); await textIncludes('Loading cycle configuration');
   const pendingUntil = Date.now() + 20000;
-  while ((!pendingSemester || !pendingCycles) && Date.now() < pendingUntil) await pause(50);
-  assert(pendingSemester && pendingCycles, 'Semester and cycle requests intercepted');
-  scenario = 'normal'; await fulfill(pendingSemester, page(semesters.slice(0, 1), uuid(1)));
+  while ((!pendingSemesters.length || !pendingCycles.length) && Date.now() < pendingUntil) await pause(50);
+  assert(pendingSemesters.length && pendingCycles.length, 'Semester and cycle requests intercepted');
+  const release = async (requests, response) => {
+    for (const request of requests) {
+      await fulfill(request, response).catch(error => {
+        if (!error.message.includes('Invalid InterceptionId')) throw error;
+      });
+    }
+  };
+  holdSemesters = false; await release(pendingSemesters, page(semesters.slice(0, 1), uuid(1)));
   await textIncludes('Checking semesters for existing cycles');
   assert.equal(await evaluate(`document.querySelector('${select}').disabled`), true);
-  await fulfill(pendingCycles, page(cycles)); await ready();
+  holdCycles = false; await release(pendingCycles, page(cycles)); await ready();
   assert(reads.includes('/api/semesters?cursor=' + uuid(1)), 'Follows semester pagination');
   assert.equal(await evaluate(`document.querySelector('input[name="semesterId"]') === null`), true);
   assert.deepEqual(await evaluate(`[...document.querySelector('${select}').options].slice(1).map(e=>[e.value,e.textContent,e.disabled])`), [
-    [uuid(1), 'Fall 2026 — cycle already exists', true], [uuid(2), 'Spring 2027', false], [uuid(3), 'Summer 2027', false],
+    [uuid(3), 'Summer 2027', false], [uuid(2), 'Spring 2027', false], [uuid(1), 'Fall 2026 — cycle already exists', true],
   ]);
   for (const [key, next] of Object.entries(deadlines)) await value(`[name="${key}"]`, next);
   await evaluate(`document.querySelector('main form').requestSubmit()`); assert.equal(writes.length, 0, 'Selection required');

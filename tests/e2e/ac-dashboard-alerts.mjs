@@ -120,7 +120,11 @@ handlers.set('Fetch.requestPaused', async event => {
     else if (path.endsWith('/assessment')) body = { observationId, assessment: null, allowedActions: [] };
     else throw new Error('Unexpected fixture route ' + path);
     await fulfill(event, body, status);
-  } catch (error) { fixtureFailure = error; await send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }).catch(() => {}); }
+  } catch (error) {
+    if (error.message.includes('Invalid InterceptionId')) return;
+    fixtureFailure = error;
+    await send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }).catch(() => {});
+  }
 });
 
 async function selectCycle(id) {
@@ -135,7 +139,11 @@ async function text(next) { await wait(`document.querySelector('main')?.textCont
 async function rowCount(count) { await wait(`document.querySelectorAll('main tbody tr').length===${count}`); }
 async function releaseHeld() {
   const requests = held.splice(0);
-  for (const { event, body, status } of requests) await fulfill(event, body, status);
+  for (const { event, body, status } of requests) {
+    await fulfill(event, body, status).catch(error => {
+      if (!error.message.includes('Invalid InterceptionId')) throw error;
+    });
+  }
 }
 async function screenshot(name) {
   const result = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
@@ -151,7 +159,7 @@ try {
   await navigate('/ac'); await text('Select an evaluation cycle to view items needing attention.');
   await wait(`document.querySelector('[name="cycleId"]')?.options.length===3`);
   assert(!reads.some(path => /\/evaluation-cycles\/[^/]+\//.test(path)), 'No cycle-specific requests before selection');
-  await selectCycle(cycles[0].id); await text('Loading faculty alerts'); await rowCount(4);
+  await selectCycle(cycles[0].id); await text('Loading faculty alerts'); await rowCount(0);
   holdInitialAlert = false; await releaseHeld(); await rowCount(5);
   assert(reads.includes(`/api/evaluation-cycles/${cycles[0].id}/alerts?cursor=${alertId}`));
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('main tbody tr')].map(e=>e.children[1].textContent)`), ['Overdue', 'Unmatched', 'Incomplete', 'Alert', 'Alert']);

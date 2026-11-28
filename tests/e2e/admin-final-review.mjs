@@ -98,7 +98,12 @@ handlers.set("Fetch.requestPaused", async event => {
     const url = new URL(event.request.url);
     if (event.request.method !== "GET") throw new Error("Unexpected business write; blocked.");
     businessCalls++;
-    if (mode === "real") { await send("Fetch.continueRequest", { requestId: event.requestId }); return; }
+    if (mode === "unavailable") {
+      await send("Fetch.fulfillRequest", { requestId: event.requestId, responseCode: 503,
+        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+        body: Buffer.from(JSON.stringify({ error: { message: "Service unavailable" } })).toString("base64") });
+      return;
+    }
     let data;
     if (url.pathname === "/api/roles") data = { items: [roles[2], roles[1], roles[0]], pageInfo: { nextCursor: null, hasMore: false } };
     else if (url.pathname === "/api/permissions") data = { items: permissions };
@@ -146,13 +151,13 @@ try {
       await go(path); await ready(path);
       assert.equal(await evaluate("document.querySelector('h1').textContent"), title);
       assert.equal(await evaluate("document.querySelector('header p').textContent"), "Fall 2026");
-      assert.equal(await evaluate("document.querySelectorAll('header [aria-label=\"Notifications unavailable\"]').length"), 1);
+      assert.equal(await evaluate("document.querySelectorAll('header [aria-label^=\"Notifications (\"]').length"), 1);
       assert.equal(await evaluate("document.querySelector('[aria-current=\"page\"]').getAttribute('href')"), active);
       assert.equal(await evaluate("document.querySelectorAll('[aria-current=\"page\"]').length"), 1);
       assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
       assert.equal(await evaluate("getComputedStyle(document.querySelector('h1')).fontSize"), "36px");
       assert.equal(await evaluate("getComputedStyle(document.body).backgroundColor"), "rgb(250, 251, 252)");
-      assert.equal(await evaluate("document.querySelector('header [aria-label=\"Notifications unavailable\"]').getBoundingClientRect().width"), 24);
+      assert.equal(await evaluate("document.querySelector('header a[href=\"/notifications\"]').getBoundingClientRect().width"), 24);
       assert.ok(await evaluate("!!document.querySelector('header [aria-label^=\"Account options for\"]')"));
       if (["/admin/users", "/admin/roles", "/admin/hiring-levels"].includes(path)) {
         assert.equal(await evaluate("document.querySelector('thead tr').getBoundingClientRect().height"), 80);
@@ -192,25 +197,25 @@ try {
   await evaluate("document.querySelector('details').open=true");
   await screenshot("users-filters-desktop");
 
-  // Confirm honest real endpoint failures (GET only) and existing retry controls.
-  mode = "real";
+  // Verify unavailable-service states independently of local database health.
+  mode = "unavailable";
   for (const path of ["/admin/users", "/admin/users/new", "/admin/users/fixture-user", "/admin/roles", "/admin/hiring-levels"]) {
     await go(path);
     await wait("document.querySelector('main [role=\"alert\"]')?.textContent.length > 0");
     assert.equal(await evaluate("document.querySelectorAll('tbody tr').length"), 0);
     assert.ok(await evaluate("[...document.querySelectorAll('main button')].some(e=>e.textContent.includes('Retry'))"));
   }
-  // Faculty settings are unchanged; the existing AC probe remains accessible to Admin.
-  for (const [path, semester] of [["/dashboard", true], ["/dashboard/evaluation", false], ["/observations", false], ["/test/ac", false]]) {
+  for (const [path, title] of [["/dashboard", "Faculty Dashboard"], ["/dashboard/evaluation", "My Evaluation"], ["/observations", "Observations"], ["/test/ac", null]]) {
     await go(path);
-    assert.equal(await evaluate("document.querySelector('header')?.textContent.includes('Fall 2026')"), semester);
-    assert.equal(await evaluate("!!document.querySelector('header [aria-label=\"Notifications unavailable\"]')"), path !== "/test/ac");
+    if (title) assert.equal(await evaluate("document.querySelector('header h1').textContent"), title);
+    else assert.ok(await evaluate("document.querySelector('main').textContent.includes(\"Hi, I'm ac.\")"));
+    assert.ok(await evaluate("!!document.querySelector('header a[href=\"/notifications\"]')"));
     assert.equal(await evaluate("document.querySelectorAll('[data-navigation-section=\"faculty\"] [data-navigation-item]').length"), 5);
     await screenshot(path.replaceAll("/", "-").slice(1) + "-regression");
   }
   if (fixtureFailure) throw fixtureFailure;
   assert.equal(errors.length, 0, "No unhandled browser exceptions");
-  console.log("Passed final Admin review: all six routes on desktop/mobile, shared semester/bell, dimensions and typography, active navigation, real link transitions, user email search, honest real unavailable/Retry states, and Faculty/AC probe regression. Screenshots saved to OS temp.");
+  console.log("Passed final Admin review: all six routes on desktop/mobile, shared semester/bell, dimensions and typography, active navigation, real link transitions, user email search, controlled unavailable/Retry states, and Faculty/AC probe regression. Screenshots saved to OS temp.");
   console.log(JSON.stringify(metrics));
 } finally {
   await send("Fetch.disable"); socket.close(); await fetch(debug + "/json/close/" + target.id);

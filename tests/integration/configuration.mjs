@@ -2,7 +2,7 @@
 import '../configuration-loader.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import pg from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 const { PrismaClient } = await import('../../src/generated/prisma/client.ts');
@@ -24,14 +24,13 @@ const deadlines={signupDeadline:'2026-10-31T23:59:00Z',observationDeadline:'2026
 let created=false;
 try {
   await adminPool.query(`CREATE SCHEMA ${schema}`); created=true;
-  const initial=(await readFile(new URL('../../prisma/migrations/20261019000000_initial_schema/migration.sql',import.meta.url),'utf8'))
-    .replace('CREATE SCHEMA IF NOT EXISTS "public";','');
-  // SQL is confined to schema setup and applying checked-in Prisma migrations.
-  await migrationPool.query(initial);
-  await migrationPool.query(await readFile(new URL('../../prisma/migrations/20261023000000_ac_configuration/migration.sql',import.meta.url),'utf8'));
-  await migrationPool.query(await readFile(new URL('../../prisma/migrations/20261025000000_admin_backend/migration.sql',import.meta.url),'utf8'));
-  await migrationPool.query(await readFile(new URL('../../prisma/migrations/20261026000000_faculty_workflows/migration.sql',import.meta.url),'utf8'));
-  await migrationPool.query(await readFile(new URL('../../prisma/migrations/20261027000000_template_creation_idempotency/migration.sql',import.meta.url),'utf8'));
+  const migrations = new URL('../../prisma/migrations/', import.meta.url);
+  const directories = (await readdir(migrations, { withFileTypes: true }))
+    .filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+  for (const directory of directories) {
+    const sql = await readFile(new URL(`${directory}/migration.sql`, migrations), 'utf8');
+    await migrationPool.query(sql.replace('CREATE SCHEMA IF NOT EXISTS "public";', ''));
+  }
   await prisma.semester.createMany({data:[{semesterId,termCode:'26f',termName:'Fall 2026'},{semesterId:otherSemesterId,termCode:'27s',termName:'Spring 2027'}]});
   await prisma.observationTemplate.create({data:{templateId:legacyTemplateId,templateName:'Existing published template',status:'published',isActive:true,publishedAt:new Date('2026-10-19T00:00:00Z'),
     criteria:{create:{criterionId:legacyCriterionId,criterionKey:legacyCriterionId,criterionText:'Existing question',questionType:'RATING',minRating:1,maxRating:5,displayOrder:1,
@@ -106,12 +105,17 @@ try {
   const signupId=randomUUID(),observationId=randomUUID(),assessmentId=randomUUID();
   await prisma.evaluationSignup.create({data:{signupId,cycleId:cycle.id,professorId,sectionId}});
   await prisma.observation.create({data:{observationId,signupId,cycleId:cycle.id}});
-  const responses={[edited.criteria[0].id]:'Historical answer'};
+  const responses={answers:{[edited.criteria[0].id]:'Historical answer'},comments:'',promptAnswers:{}};
   await prisma.signedAssessment.create({data:{assessmentId,observationId,templateId:template.id,responses}});
   const questionEdit=await service.updateTemplate(prisma,ac,template.id,{expectedRevision:3,criteria:edited.criteria.map(c=>({...c,prompt:c.prompt+' edited'}))});
   assert.equal(questionEdit.criteria[0].id,edited.criteria[0].id);
   assert.deepEqual((await prisma.signedAssessment.findUniqueOrThrow({where:{assessmentId}})).responses,responses);
-  await assert.rejects(()=>service.updateTemplate(prisma,ac,template.id,{expectedRevision:4,criteria:[questionEdit.criteria[0]]}),e=>e.code==='CRITERIA_IN_USE');
+  const removeAnsweredQuestion={expectedRevision:4,criteria:[{...questionEdit.criteria[1],order:0}]};
+  await assert.rejects(()=>service.updateTemplate(prisma,ac,template.id,removeAnsweredQuestion),e=>e.code==='TEMPLATE_IMPACT_CONFIRMATION_REQUIRED');
+  await service.updateTemplate(prisma,ac,template.id,{...removeAnsweredQuestion,confirmImpact:true});
+  const archived=await prisma.signedAssessment.findUniqueOrThrow({where:{assessmentId}});
+  assert.deepEqual(archived.responses.answers,{});
+  assert.deepEqual(archived.responseArchive,[{kind:'answer',key:edited.criteria[0].key,value:'Historical answer',reason:'question removed'}]);
 
   // Exercise the HTTP security wrapper with the real database mutation beneath it.
   const origin='http://localhost:3000';

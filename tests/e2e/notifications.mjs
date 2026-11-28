@@ -135,7 +135,7 @@ try{
  await wait(`document.querySelector('dialog').open&&document.querySelector('dialog [role=status]')?.textContent==='Read'`);
  assert.equal(await evaluate('location.pathname'),'/notifications');
  assert.equal(await evaluate(`document.querySelector('dialog').textContent.includes('From: Faculty Sender')`),true);
- assert.equal(await evaluate(`document.querySelector('dialog a').getAttribute('href')`),'/observations/details?observationId='+observationId);
+ assert.equal(await evaluate(`document.querySelector('dialog a').getAttribute('href')`),'/observations/details?observationId='+observationId+'&view=current');
  await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true}).then(r=>writeFileSync(join(tmpdir(),'assessment-notification-detail-desktop.png'),Buffer.from(r.data,'base64')));
  await click('Close');await wait(`!document.querySelector('dialog').open&&document.querySelector('dialog').textContent.trim()===''`);
  await wait(`![...document.querySelectorAll('button')].some(e=>e.getAttribute('aria-busy')==='true')`);
