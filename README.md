@@ -197,6 +197,20 @@ Confirm the reset when prompted. Run the commands in order and stop if one fails
 - First Administrator bootstrap and Admin → Users access: Passed.
 - Production build, lint, and TypeScript checks: Passed.
 
+### Test Execution Results
+
+The November 28, 2026 test run used the updated tests in commit `7aef648`. Full-suite totals include the representative cases above them. Unit counts are individual tests. Integration and browser counts are test scripts.
+
+| Scenario | Expected Behavior | Test Reference | Status |
+| --- | --- | --- | --- |
+| Faculty Evaluation Signup | Authorized users can retrieve persisted signups for the selected cycle with filtering and pagination. | [`tests/integration/cycle-signups.mjs`](tests/integration/cycle-signups.mjs) | **PASS (1/1)** |
+| Recommendation release | Observer recommendations progress through generation and release for the evaluation cycle. | [`tests/integration/recommendation-lifecycle.mjs`](tests/integration/recommendation-lifecycle.mjs) | **PASS (1/1)** |
+| Expired invitation | An acceptance after the response window goes through the late-acceptance workflow. | [`tests/integration/late-acceptance.mjs`](tests/integration/late-acceptance.mjs) | **PASS (1/1)** |
+| Observation Form | Form handling follows the rules for assessment responses and observation state. | [`tests/unit/observation-form.test.mjs`](tests/unit/observation-form.test.mjs) | **PASS (5/5)** |
+| Full unit suite | Verify component behavior and business rules. | [`tests/unit/`](tests/unit/) | **PASS (336/336)** |
+| Full integration suite | Verify interactions between the database, APIs, and application workflows. | [`tests/integration/`](tests/integration/) | **PASS (27/27)** |
+| Full browser suite | Verify workflows and interface behavior in Chrome. | [`tests/e2e/`](tests/e2e/) | **PASS (11/11)** |
+
 ## Additional Documentation
 
 - [Project references and feature guides](docs/reference/README.md)
