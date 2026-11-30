@@ -3,7 +3,7 @@ import '../configuration-loader.mjs';
 import assert from 'node:assert/strict';
 import { recommendationFixture } from '../recommendation-fixtures.mjs';
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, readdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve, basename } from 'node:path';
@@ -521,6 +521,8 @@ try {
   await assert.rejects(attachments.uploadFacultyAttachment(faculty[0], paired.observationId, { ...file, name: '../unsafe.pdf' }));
   await assert.rejects(attachments.uploadFacultyAttachment(faculty[0], paired.observationId, { ...file, bytes: Buffer.from('<script>invalid</script>') }));
   const uploaded = await attachments.uploadFacultyAttachment(faculty[0], paired.observationId, file);
+  const feedbackReviewer = { id: committee.id, permissions: ['feedback.read'] };
+  await assert.rejects(attachments.readSubmittedFeedbackAttachment(feedbackReviewer, uploaded.attachmentId), { status: 404 });
   assert.deepEqual((await attachments.readFacultyAttachment(faculty[0], uploaded.attachmentId)).bytes, file.bytes);
   await assert.rejects(attachments.readFacultyAttachment(observer, uploaded.attachmentId));
   await assert.rejects(participation.submitFacultyFeedback(observer, { observationId: paired.observationId, satisfaction: 5, difficulties: '', suggestions: '', attachmentIds: [uploaded.attachmentId] }));
@@ -551,8 +553,33 @@ try {
   assert.equal((await getSemesterFeedback(semesterId, 99, 1)).page, 2);
   assert.equal((await getSemesterFeedback(extraSemester.semesterId, 1, 10)).total, 0);
   checked('semester-scoped feedback totals, distinct pages and empty semester');
-  assert.ok((await prisma.feedbackAttachment.findUnique({ where: { attachmentId: uploaded.attachmentId } })).feedbackId);
-  checked('private supporting files: actual bytes, type/path checks, owner-only download and transactional feedback attachment');
+  const linkedFile = await prisma.feedbackAttachment.findUniqueOrThrow({ where: { attachmentId: uploaded.attachmentId } });
+  assert.ok(linkedFile.feedbackId);
+  const feedbackWithFile = [...firstFeedbackPage.rows, ...secondFeedbackPage.rows].find(row => row.feedbackId === linkedFile.feedbackId);
+  assert.deepEqual(feedbackWithFile.attachments, [{ attachmentId: uploaded.attachmentId, originalName: file.name }]);
+  const attachmentRoute = load('src/app/api/ac/feedback/attachments/[attachmentId]/route.ts');
+  const openAttachment = () => attachmentRoute.GET(new Request('http://localhost/api/ac/feedback/attachments/' + uploaded.attachmentId),
+    { params: Promise.resolve({ attachmentId: uploaded.attachmentId }) });
+  assert.equal((await openAttachment()).status, 401);
+  requestUser = observer;
+  assert.equal((await openAttachment()).status, 403);
+  requestUser = feedbackReviewer;
+  const opened = await openAttachment();
+  assert.equal(opened.status, 200);
+  assert.match(opened.headers.get('content-disposition'), /^inline/);
+  assert.match(opened.headers.get('cache-control'), /no-store/);
+  assert.deepEqual(Buffer.from(await opened.arrayBuffer()), file.bytes);
+  const filePath = resolve(privateDirectory, linkedFile.storageKey);
+  await rename(filePath, filePath + '.missing');
+  try {
+    const missing = await openAttachment();
+    assert.equal(missing.status, 410);
+    assert.match(await missing.text(), /was deleted/);
+  } finally {
+    requestUser = null;
+    await rename(filePath + '.missing', filePath);
+  }
+  checked('private supporting files: owner access, authorized review of submitted files and deleted-file feedback');
   // HTTP boundary executes real services with only session identity substituted.
   const route = load('src/app/api/me/dashboard/requests/accept/route.ts');
   const request = (origin, body = payload1) => new Request('http://localhost/api/me/dashboard/requests/accept', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });

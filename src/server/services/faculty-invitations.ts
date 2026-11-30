@@ -118,7 +118,7 @@ export function availableOption(record: ObservationRecord, id: string, now: Date
   const semester = record.signup.section.semester, date = option.preferredDate.toISOString().slice(0, 10);
   const current = meetingOccurrence(date, weekly(record.signup.section.classMeetings), semester.timeZone);
   if (!semester.startsOn || !semester.endsOn || date < semester.startsOn.toISOString().slice(0, 10) || date > semester.endsOn.toISOString().slice(0, 10)
-    || date >= facultyDate(record.cycle.observationDeadline, semester.timeZone) || !current || current.startsAt <= now) throw new FacultyActionError("This meeting is no longer available.");
+    || date > facultyDate(record.cycle.observationDeadline, semester.timeZone) || !current || current.startsAt <= now) throw new FacultyActionError("This meeting is no longer available.");
   if (option.startsAt && (option.startsAt.getTime() !== current.startsAt.getTime() || option.endsAt?.getTime() !== current.endsAt.getTime())) throw new FacultyActionError("The class schedule changed. Its proposed meeting needs review.");
   return { ...current, timeOptionId: id, date };
 }

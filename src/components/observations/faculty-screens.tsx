@@ -16,9 +16,31 @@ import { FacultyCycleSelector, FacultyObservationSelector } from "./faculty-cycl
 import { FacultyFeedbackControl, FacultyIssueControl } from "./faculty-participation-controls";
 import { ObservationDetails } from "./observation-details";
 import { evaluationProgressLabel } from "@/lib/evaluation-progress-label";
+import { calendarDateLabel } from "@/lib/calendar-date";
 
 function dateTime(value: string, timeZone = "America/Chicago") {
   return new Intl.DateTimeFormat("en-US", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+const meetingDayLabels = [
+  ["Monday", "M"], ["Tuesday", "Tu"], ["Wednesday", "W"], ["Thursday", "Thr"],
+  ["Friday", "Fri"], ["Saturday", "Sat"], ["Sunday", "Sun"],
+] as const;
+
+function courseSchedule(meetings: FacultyWorkflow["sections"][number]["meetings"] = []) {
+  const groups = new Map<string, string[]>();
+  for (const [weekday, abbreviation] of meetingDayLabels) {
+    for (const { day, startTime } of meetings) {
+      if (day !== weekday || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) continue;
+      const days = groups.get(startTime) ?? [];
+      if (!days.includes(abbreviation)) days.push(abbreviation);
+      groups.set(startTime, days);
+    }
+  }
+  return [...groups].map(([time, days]) => {
+    const hour = Number(time.slice(0, 2));
+    return `${days.join("")} ${hour % 12 || 12}:${time.slice(3)}${hour < 12 ? "am" : "pm"}`;
+  }).join(" / ");
 }
 
 const panel = "rounded-ah-8 border border-border bg-surface p-ah-24 space-y-ah-12";
@@ -59,10 +81,11 @@ function SignupForm({ data }: { data: FacultyWorkflow | null }) {
   const router = useRouter();
   const [feedback, setFeedback] = useState("");
   const [sectionId, setSectionId] = useState(data?.existingSignup?.sectionId ?? "");
-  const [dates, setDates] = useState<string[]>([]);
+  const [selectedDates, setDates] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const section = data?.sections.find(section => section.id === sectionId);
+  const dates = selectedDates.filter(date => section?.options.some(option => option.date === date));
   if (!data) return <div role="alert" className="space-y-ah-16"><p>Unable to load your courses and signup information.</p><Button variant="secondary" onClick={() => router.refresh()}>Retry</Button></div>;
   if (data?.existingSignup) return <div className="space-y-ah-24"><p role="status">You have already signed up for this semester’s evaluation.</p><ButtonLink href={routes.details}>View Observation Details</ButtonLink></div>;
   return <form className="space-y-ah-32" onSubmit={async (event) => {
@@ -83,19 +106,22 @@ function SignupForm({ data }: { data: FacultyWorkflow | null }) {
       <p className="text-muted">{data?.signup.reason || (data?.dashboard.cycle ? `Signup deadline: ${dateTime(data.dashboard.cycle.signupDeadline, data.dashboard.cycle.timeZone)}` : "Signup data is temporarily unavailable.")}</p>
       <Select label="Course / Section" value={sectionId} disabled={!data?.sections.length || pending || saved || !!data.existingSignup} onChange={event => { setSectionId(event.target.value); setDates([]); setFeedback(""); }} wrapperClassName="max-w-[620px]">
         <option value="">{data?.sections.length ? "Choose a course section" : "No assigned course sections available"}</option>
-        {data?.sections.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
+        {data.sections.map(section => {
+          const schedule = courseSchedule(section.meetings);
+          return <option key={section.id} value={section.id}>{schedule ? `${section.label} · ${schedule}` : section.label}</option>;
+        })}
       </Select>
     </Block>
     <Block title="2. Proposed Observation Dates and Times">
-      <p className="text-muted">Choose multiple class dates. Each option must be before the observation deadline.</p>
+      <p className="text-muted">Choose multiple class dates on or before the observation deadline{data.signup.observationDeadline ? ` (${calendarDateLabel(data.signup.observationDeadline)})` : ""}.</p>
       {section && data?.signup.observationDeadline ? <>
         <ProposedDateSelector options={section.options} selected={dates} onChange={setDates} observationDeadline={data.signup.observationDeadline} disabled={pending || saved || !!data.existingSignup} />
         <p className="text-caption text-muted">Dates follow the stored weekly schedule in {data.dashboard.cycle?.timeZone} within configured semester dates. Holiday exceptions are not available; confirm that class meets before submitting. Days with multiple meetings cannot be selected.</p>
       </> : <div className={panel}><p>{data ? "Choose an assigned course section to see its scheduled dates." : "Class schedules are temporarily unavailable."}</p><p className="text-label">0 proposed options</p></div>}
     </Block>
-    <Block title="3. Review"><div className={panel}><p>{section ? `${section.label} · ${dates.length} proposed dates` : "No course or dates selected."}</p><p className="text-caption text-muted">Your proposed dates and times will be shown to invited observers.</p></div></Block>
+    <Block title="3. Review"><div className={panel}><p>{section ? `${section.label} · ${dates.length} proposed ${dates.length === 1 ? "date" : "dates"}` : "No course or dates selected."}</p><p className="text-caption text-muted">Your proposed dates and times will be shown to invited observers.</p></div></Block>
     {feedback && <p role="status" className={saved ? "text-sidebar" : "text-danger"}>{feedback}</p>}
-    <div className="flex flex-wrap gap-ah-16"><Button type="submit" disabled={pending || saved || !data?.signup.allowed} aria-busy={pending} className="min-w-[200px]">{pending ? "Submitting…" : "Submit Signup"}</Button><ButtonLink variant="secondary" href={routes.dashboard}>Cancel</ButtonLink></div>
+    <div className="flex flex-wrap gap-ah-16"><Button type="submit" disabled={pending || saved || !data?.signup.allowed} aria-busy={pending} className="min-w-[200px]">{pending ? "Submitting…" : "Submit Signup"}</Button>{feedback && !saved && <Button type="button" variant="secondary" onClick={() => { setFeedback(""); router.refresh(); }}>Reload section schedule</Button>}<ButtonLink variant="secondary" href={routes.dashboard}>Cancel</ButtonLink></div>
   </form>;
 }
 

@@ -60,7 +60,7 @@ export async function getFacultyWorkflow(user: AccountUser, options: { now?: Dat
   }
   const reason = signupBlockReason(user, dashboard, !!result.existingSignup);
   result.signup.allowed = !reason && result.sections.some(section => section.options.length);
-  result.signup.reason = reason || (result.signup.allowed ? "" : "No unambiguous scheduled class dates are available before the observation deadline.");
+  result.signup.reason = reason || (result.signup.allowed ? "" : "No unambiguous scheduled class dates are available through the observation deadline.");
   if (dashboard.currentObservation) {
     const record = await db.observation.findFirst({ where: { observationId: dashboard.currentObservation.id, cycleId: cycle.id, OR: [{ signup: { professor: { userId: user.id } } }, { observer: { userId: user.id } }] }, include: { signedAssessment: true, observer: { include: { user: true } }, signup: { include: { professor: { include: { user: true } }, section: { include: { course: true, classMeetings: true } } } }, timeOptions: { orderBy: { preferredDate: "asc" } } } });
     if (record) {

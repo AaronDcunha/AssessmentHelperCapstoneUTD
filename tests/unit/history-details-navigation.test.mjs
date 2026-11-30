@@ -121,7 +121,7 @@ test('existing signup never renders a second submission form, and successful sig
   if(name==='./faculty-api')return {postFacultyAction:async(path,body)=>{calls.push(['post',path,body]);return {message:'Saved'};}};
   return new Proxy({},{get:(_,key)=>String(key)});
  });
- const data={existingSignup:{id:'saved',sectionId:'section-1'},sections:[{id:'section-1',options:[]}],signup:{allowed:true},dashboard:{}};
+ const data={existingSignup:{id:'saved',sectionId:'section-1'},sections:[{id:'section-1',options:[{date:'2026-11-02'}]}],signup:{allowed:true},dashboard:{}};
  const shellExisting=exports.SignupScreen({data});const tree=shellExisting.type(shellExisting.props);assert.equal(treeNodes(tree).some(n=>n.type==='form'),false);assert.ok(treeNodes(tree).some(n=>n.props.href==='/observations/details'));assert.equal(calls.length,0);
  existing=false;const shell=exports.SignupScreen({data:{...data,existingSignup:null}});const form=shell.type(shell.props);await form.props.onSubmit({preventDefault(){}});
  assert.deepEqual(calls,[['post','signup',{sectionId:'section-1',dates:['2026-11-02']}],['replace','/observations/details'],['refresh']]);

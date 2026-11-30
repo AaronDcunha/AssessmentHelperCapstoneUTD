@@ -33,13 +33,13 @@ export function proposedMeetingOptions(meetings: readonly WeeklyMeeting[], now: 
   const first = today > semester.startsOn ? today : semester.startsOn, last = facultyDate(deadline, semester.timeZone);
   const start = parseCalendarDate(first), end = parseCalendarDate(last);
   // Invalid/far-future cycles must not cause unbounded recurrence expansion.
-  if (!start || !end || end <= start || end.getTime() - start.getTime() > 366 * 86400000) return [];
+  if (!start || !end || end < start || end.getTime() - start.getTime() > 366 * 86400000) return [];
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: semester.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
   const options: MeetingOption[] = [];
-  for (const date = new Date(start); date < end && date.toISOString().slice(0, 10) <= semester.endsOn; date.setUTCDate(date.getUTCDate() + 1)) {
+  for (const date = new Date(start); date <= end && date.toISOString().slice(0, 10) <= semester.endsOn; date.setUTCDate(date.getUTCDate() + 1)) {
     const key = date.toISOString().slice(0, 10);
     const option = meetingForDate(key, meetings);
-    // Today's class must not already have started. Deadline date is exclusive, matching DatePicker.
+    // Today's class must not already have started.
     if (option && (key !== today || option.meetingTime.slice(0, 5) > time)) options.push(option);
   }
   return options;

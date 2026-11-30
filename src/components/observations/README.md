@@ -4,7 +4,7 @@
 
 Dates use valid `YYYY-MM-DD` strings. Each option has `date`, `meetingTime`, and optional `disabled`. Supply one pre-resolved meeting per date; duplicate dates produce feedback rather than silently selecting a meeting. Backend/page integration must resolve multiple meetings on the same day.
 
-The deadline is an **exclusive date-only cutoff**, following Figma's “before the observation deadline” wording. UTC is used internally only to preserve calendar dates across browser time zones; meeting-time strings are displayed as supplied. The backend must define the actual scheduling time zone, exact timestamp cutoff, availability, and permissions and validate submissions independently.
+The deadline is an **inclusive date-only cutoff** in the semester’s time zone. UTC is used internally only to preserve calendar dates across browser time zones; meeting-time strings are displayed as supplied. The backend must define the actual scheduling time zone, exact timestamp cutoff, availability, and permissions and validate submissions independently.
 
 Invalid or newly unavailable selections remain visible and removable, with feedback. Changing options or the deadline does not silently erase parent state. The parent can reset selection when its course/section changes. There are no separate Add or Change date/time actions.
 

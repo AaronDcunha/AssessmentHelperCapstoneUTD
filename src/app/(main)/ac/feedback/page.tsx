@@ -31,7 +31,7 @@ export default async function SemesterFeedbackPage({ searchParams }: {
         <TableCell><time dateTime={row.submittedAt.toISOString()}>{submitted}</time></TableCell>
         <TableCell>{satisfaction}</TableCell>
         <TableCell><FeedbackDetails faculty={faculty} role={role} course={course} submitted={submitted} satisfaction={satisfaction}
-          difficulties={row.difficulties} suggestions={row.suggestions} /></TableCell>
+          difficulties={row.difficulties} suggestions={row.suggestions} attachments={row.attachments} /></TableCell>
       </tr>;
     })}
   </FeedbackTable>;

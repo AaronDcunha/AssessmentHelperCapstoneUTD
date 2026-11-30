@@ -31,6 +31,7 @@ export function getSemesterFeedback(semesterId: string | undefined, requestedPag
       take: pageSize,
       select: {
         feedbackId: true, feedbackRole: true, satisfaction: true, difficulties: true, suggestions: true, submittedAt: true,
+        attachments: { orderBy: { createdAt: "asc" }, select: { attachmentId: true, originalName: true } },
         professor: { select: { user: { select: { fullName: true } } } },
         observation: { select: { signup: { select: { section: { select: {
           sectionCode: true, course: { select: { courseCode: true } },

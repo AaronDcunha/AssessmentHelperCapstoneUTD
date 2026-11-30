@@ -68,12 +68,13 @@ test('calendar respects configured bounds, missing settings, local dates and day
   assert.deepEqual(proposedMeetingOptions(local, boundary, deadline, { ...cycle, timeZone: 'America/Los_Angeles' }).map(option => option.date), ['2026-10-19']);
   assert.deepEqual(proposedMeetingOptions(local, new Date('2026-11-02T05:30:00Z'), new Date('2026-11-03T12:00:00Z'), cycle).map(option => option.date), ['2026-11-02']);
 });
-test('calendar derives only unambiguous future weekly meetings before the exclusive deadline, using Chicago dates', () => {
+test('calendar derives only unambiguous future weekly meetings through the deadline date, using Chicago dates', () => {
   const { proposedMeetingOptions, facultyDate, meetingForDate } = runtime({})('src/server/services/faculty-calendar.ts');
   assert.equal(facultyDate(new Date('2026-10-20T01:00:00Z')), '2026-10-19');
   assert.equal(facultyDate(new Date('2026-11-03T05:00:00Z')), '2026-11-02');
   assert.deepEqual(proposedMeetingOptions(meetings, now, new Date('2026-11-03T06:00:00Z'), cycle).map(option => option.date), ['2026-10-19', '2026-10-26', '2026-11-02']);
-  assert.deepEqual(proposedMeetingOptions(meetings, new Date('2026-10-19T16:00:00Z'), new Date('2026-10-26T05:00:00Z'), cycle), []);
+  assert.deepEqual(proposedMeetingOptions(meetings, new Date('2026-10-19T16:00:00Z'), new Date('2026-10-27T04:59:00Z'), cycle).map(option => option.date), ['2026-10-26']);
+  assert.deepEqual(proposedMeetingOptions(meetings, new Date('2026-12-07T14:00:00Z'), new Date('2026-12-08T05:59:00Z'), cycle).map(option => option.date), ['2026-12-07']);
   assert.equal(meetingForDate('2026-02-30', meetings), null);
   assert.equal(meetingForDate('2026-10-19', [...meetings, { ...meetings[0], id: 'second' }]), null);
   assert.equal(meetingForDate('2026-10-19', [{ ...meetings[0], startTime: 'invalid' }]), null);

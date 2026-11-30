@@ -32,7 +32,7 @@ try {
       const meetings = await db.query('SELECT meeting_id, day_of_week, start_time, end_time FROM public.class_meeting WHERE section_id = $1', [section.id]);
       assert.deepEqual(section.meetings.map(item => item.id).sort(), meetings.rows.map(item => item.meeting_id).sort());
       for (const option of section.options) {
-        assert.ok(option.date < data.signup.observationDeadline);
+        assert.ok(option.date <= data.signup.observationDeadline);
         const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${option.date}T12:00:00Z`));
         assert.equal(meetings.rows.filter(item => item.day_of_week === weekday).length, 1);
       }

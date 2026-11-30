@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from 'typescript';
+import { calendarDateLabel } from '../../src/lib/calendar-date.ts';
 const require = createRequire(import.meta.url);
 const nodes = value => !value || typeof value !== 'object' ? [] : [value, ...[value.props?.children].flat(Infinity).flatMap(nodes)];
 function harness(file, post = async () => ({ message: 'Saved' })) {
@@ -16,6 +17,7 @@ function harness(file, post = async () => ({ message: 'Saved' })) {
     if (name === 'next/navigation') return { useRouter: () => ({ replace: path => navigations.push(path), refresh: () => navigations.push('refresh') }) };
     if (name.endsWith('faculty-api')) return { postFacultyAction: post };
     if (name.endsWith('faculty-routes')) return { facultyRoutes: { details: '/observations/details' } };
+    if (name === '@/lib/calendar-date') return { calendarDateLabel };
     return new Proxy({}, { get: (_, key) => String(key) });
   };
   new Function('require', 'module', 'exports', ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText)(mock, loaded, loaded.exports);
@@ -42,9 +44,15 @@ test('finalized assessment navigates every section without writes and keeps subm
 test('cycle changes remount signup inputs and ignore a late response from the previous cycle', async () => {
   let resolvePost;
   const app = harness('../../src/components/observations/faculty-screens.tsx', () => new Promise(resolve => { resolvePost = resolve; }));
-  const data = cycle => ({ dashboard: { cycle: { id: cycle, signupDeadline: '2098-01-01T00:00:00Z', timeZone: 'America/Chicago' } }, sections: [{ id: 'course-' + cycle, label: cycle, options: [] }], signup: { allowed: true, observationDeadline: '2099-01-01' } });
+  const meetings = [
+    { day: 'Wednesday', startTime: '13:30' },
+    { day: 'Monday', startTime: '13:30' },
+    { day: 'Thursday', startTime: '09:00' },
+  ];
+  const data = cycle => ({ dashboard: { cycle: { id: cycle, signupDeadline: '2098-01-01T00:00:00Z', timeZone: 'America/Chicago' } }, sections: [{ id: 'course-' + cycle, label: cycle, meetings, options: [{ date: '2098-11-01' }] }], signup: { allowed: true, observationDeadline: '2099-01-01' } });
   const renderShell = cycle => app.exports.SignupScreen({ data: data(cycle) });
   const fall = renderShell('fall'); let form = app.render(fall.type, fall.props);
+  assert.equal(nodes(form).find(n => n.type === 'option' && n.props.value === 'course-fall').props.children, 'fall · MW 1:30pm / Thr 9:00am');
   nodes(form).find(n => n.type === 'Select').props.onChange({ target: { value: 'course-fall' } });
   form = app.render(fall.type, fall.props);
   nodes(form).find(n => n.type === 'ProposedDateSelector').props.onChange(['2098-11-01']);

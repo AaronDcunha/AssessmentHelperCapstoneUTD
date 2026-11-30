@@ -49,6 +49,24 @@ export async function readFacultyAttachment(user: AccountUser, attachmentId: str
   return { bytes: await readFile(/* turbopackIgnore: true */ storagePath(attachment.storageKey)), name: attachment.originalName, contentType: attachment.contentType };
 }
 
+export async function readSubmittedFeedbackAttachment(user: AccountUser, attachmentId: string) {
+  requireFacultyGrants(user, "feedback.read");
+  workflowId(attachmentId);
+  const attachment = await getPrisma().feedbackAttachment.findFirst({
+    where: { attachmentId, feedbackId: { not: null } },
+  });
+  if (!attachment) throw new FacultyActionError("Attachment not found.", 404);
+  try {
+    const bytes = await readFile(/* turbopackIgnore: true */ storagePath(attachment.storageKey));
+    return { bytes, name: attachment.originalName, contentType: attachment.contentType };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new FacultyActionError("This feedback attachment was deleted. The feedback is still available.", 410);
+    }
+    throw error;
+  }
+}
+
 export async function removeFacultyAttachmentFile(key: string) {
   try { await unlink(storagePath(key)); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
 }

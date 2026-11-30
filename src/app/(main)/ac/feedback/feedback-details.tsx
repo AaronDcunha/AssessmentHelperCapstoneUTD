@@ -12,9 +12,10 @@ type FeedbackDetailsProps = {
   satisfaction: string;
   difficulties: string | null;
   suggestions: string | null;
+  attachments: readonly { attachmentId: string; originalName: string }[];
 };
 
-export function FeedbackDetails({ faculty, role, course, submitted, satisfaction, difficulties, suggestions }: FeedbackDetailsProps) {
+export function FeedbackDetails({ faculty, role, course, submitted, satisfaction, difficulties, suggestions, attachments }: FeedbackDetailsProps) {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -46,6 +47,17 @@ export function FeedbackDetails({ faculty, role, course, submitted, satisfaction
             <h3 className="text-label">Suggestions</h3>
             <p className="whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{suggestions?.trim() ? suggestions : "No suggestions provided."}</p>
           </section>
+          {attachments.length > 0 && <section className="space-y-ah-8 border-t border-border pt-ah-16">
+            <h3 className="text-label">Attachments</h3>
+            <ul className="space-y-ah-8">
+              {attachments.map(attachment => <li key={attachment.attachmentId}>
+                <a href={`/api/ac/feedback/attachments/${attachment.attachmentId}`} target="_blank" rel="noopener noreferrer"
+                  className="text-sidebar underline [overflow-wrap:anywhere]">
+                  {attachment.originalName}<span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </li>)}
+            </ul>
+          </section>}
         </>}
         <form method="dialog" className="flex justify-end border-t border-border pt-ah-16"><Button type="submit" autoFocus>Close</Button></form>
       </div>

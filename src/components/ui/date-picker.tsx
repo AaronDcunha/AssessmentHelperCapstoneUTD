@@ -11,7 +11,7 @@ export type DatePickerProps = {
   availableDates: readonly string[];
   selected: readonly string[];
   onSelect: (dates: string[]) => void;
-  /** Exclusive YYYY-MM-DD cutoff, matching Figma's "before the deadline" rule. */
+  /** Inclusive YYYY-MM-DD cutoff. */
   observationDeadline: string;
   defaultMonth?: string;
   disabled?: boolean;
@@ -36,11 +36,11 @@ export function DatePicker({
   const messageId = useId();
   const available = new Set(availableDates.filter((date) => parseCalendarDate(date)));
   const deadline = parseCalendarDate(observationDeadline);
-  const isAvailable = (date: string) => Boolean(deadline && available.has(date) && date < observationDeadline);
+  const isAvailable = (date: string) => Boolean(deadline && available.has(date) && date <= observationDeadline);
   const message = error
     || (!deadline ? "The observation deadline must be a valid YYYY-MM-DD date." : undefined)
     || (available.size !== availableDates.length ? "Available dates must be valid, unique YYYY-MM-DD dates." : undefined)
-    || (selected.some((date) => !parseCalendarDate(date) || !isAvailable(date)) ? "Some selected dates are invalid, unavailable, or on/after the deadline. Remove them and choose available dates." : undefined)
+    || (selected.some((date) => !parseCalendarDate(date) || !isAvailable(date)) ? "Some selected dates are invalid, unavailable, or after the deadline. Remove them and choose available dates." : undefined)
     || (defaultMonth && !parseCalendarDate(defaultMonth) ? "The initial month must be a valid YYYY-MM-DD date." : undefined);
   const dates = [...new Set(selected)].flatMap((value) => {
     const date = parseCalendarDate(value);

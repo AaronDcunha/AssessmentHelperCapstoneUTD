@@ -49,7 +49,7 @@ export function ProposedDateSelector({ options, selected, onChange, observationD
       </div>
       <div className="w-full min-w-0 flex-1 space-y-ah-12">
         <p role="status" aria-atomic="true" className="text-label text-ink">{selectedDates.length} proposed {selectedDates.length === 1 ? "option" : "options"}</p>
-        {selectedDates.length === 0 && <p className="text-body text-muted">{availableDates.some((date) => parseCalendarDate(date) && parseCalendarDate(observationDeadline) && date < observationDeadline) ? "No dates selected. Choose an available calendar date." : "No available dates before the observation deadline."}</p>}
+        {selectedDates.length === 0 && <p className="text-body text-muted">{availableDates.some((date) => parseCalendarDate(date) && parseCalendarDate(observationDeadline) && date <= observationDeadline) ? "No dates selected. Choose an available calendar date." : "No available dates through the observation deadline."}</p>}
         {selectedDates.map((date) => (
           <ProposedDateOption key={date} date={date} meetingTime={options.find((option) => option.date === date)?.meetingTime || "Meeting information unavailable"}
             onRemove={() => remove(date)} disabled={disabled} calendarIcon={calendarIcon} />

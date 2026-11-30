@@ -7,7 +7,8 @@ AC users with feedback.read can review submitted process feedback at /ac/feedbac
 The page defaults to the unique current semester based on configured dates and
 time zone. It lists both participant roles, course, submission date, satisfaction,
 difficulties and suggestions, newest first, with database-backed pagination.
-Faculty attachment access continues to use the existing owner-only workflow.
+Faculty can open their own attachments. Reviewers with feedback.read can open
+attachments linked to submitted feedback. A deleted file returns a clear message.
 
 
 November 8, 2026 ? Unified Semester Settings (November 1 Task 4)
@@ -462,7 +463,7 @@ observations/candidacies, including AC/Admin using Faculty screens. A sole relev
 nonclosed valid cycle supplies context; multiple cycles leave dependent actions
 unavailable with an explanation. Automatic Faculty cycle selection is not agreed.
 Calendar options use configured semester startsOn/endsOn/timeZone, retain the
-exclusive observation-deadline date, and block when boundaries are missing. No
+inclusive observation-deadline date, and block when boundaries are missing. No
 holiday exceptions or new eligibility policy are invented. Existing missing-history
 signup restrictions remain pending agreement; current Admin interval/hire-date
 settings are inputs, not a complete eligibility service.
@@ -850,7 +851,7 @@ incoming requests and web form. History frontend, backend and navigation are
 explicitly excluded and unchanged. Existing uncommitted dashboard work is retained.
 Own assigned sections, weekly schedules, current-cycle signup, proposed dates and
 active incoming invitations now have authorized reads. Calendar options recur from
-stored weekly meetings from server-local today to before the observation deadline,
+stored weekly meetings from the local current date through the observation deadline date,
 in America/Chicago; past-started meetings and ambiguous multi-meeting dates are
 excluded. No semester boundaries/holiday exceptions exist; display this limitation,
 do not claim an authoritative academic calendar, and do not invent exceptions.

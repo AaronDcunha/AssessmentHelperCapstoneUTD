@@ -23,10 +23,10 @@ export default function Task2PreviewPage() {
     <div className="space-y-ah-24">
       <Section title="Proposed observation dates" description="Sample section meetings. Toggle dates or remove cards; selection and cards stay synchronized.">
         <div className="mb-ah-24 max-w-[336px]">
-          <Input label="Observation deadline (exclusive)" type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} hint="Dates on or after this day are disabled. Try November 18 to see stale-selection feedback." />
+          <Input label="Observation deadline" type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} hint="Dates after this day are disabled. Try November 17 to see stale-selection feedback." />
         </div>
         <ProposedDateSelector options={meetings} selected={selected} onChange={setSelected} observationDeadline={deadline} defaultMonth="2026-11-01" />
-        <p className="mt-ah-16 text-caption text-muted">November 27 is explicitly unavailable. Other non-meeting dates and dates on/after the deadline are disabled. Person 1’s shared Calendar icon is pending.</p>
+        <p className="mt-ah-16 text-caption text-muted">November 27 is explicitly unavailable. Other non-meeting dates and dates after the deadline are disabled. Person 1’s shared Calendar icon is pending.</p>
       </Section>
 
       <Section title="Empty availability" description="No meeting options are supplied, so every date is disabled.">
